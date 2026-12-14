@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { creerChronometre, enTexte, ouvertIci, premierChargement } from './chronometre'
+import { creerChronometre, enTexte, JALONS, jalonsDuDemarrage, marquer, ouvertIci, premierChargement } from './chronometre'
 
 describe('le chronomètre du chargement', () => {
   it('mesure chaque étape et cumule une étape répétée', async () => {
@@ -70,5 +70,43 @@ describe('le chronomètre du chargement', () => {
         '  memoire : 96Mo',
       ].join('\n'),
     )
+  })
+
+  it('écrit les jalons du démarrage avant les étapes de l’arbre', () => {
+    const texte = enTexte({
+      depuisLaNavigation: 2517,
+      jalons: [
+        { etape: 'HTML reçu', ms: 80.2 },
+        { etape: 'session reçue', ms: 640 },
+        { etape: '  (dont attente de /api/session : 120 ms)', ms: Number.NaN },
+        { etape: 'chargement de l’arbre lancé', ms: 1560.7 },
+      ],
+      etapes: [{ etape: 'requête + lecture JSON', ms: 620 }],
+      reseau: null,
+      personnes: 10,
+      noeuds: 12,
+    })
+    expect(texte).toBe(
+      [
+        'Arbre : 10 personnes, 12 nœuds',
+        'Depuis le F5 : 2517 ms',
+        'Avant l’arbre (instants depuis le F5) :',
+        '  HTML reçu : 80 ms',
+        '  session reçue : 640 ms',
+        '    (dont attente de /api/session : 120 ms)',
+        '  chargement de l’arbre lancé : 1561 ms',
+        'Chargement de l’arbre (durées) :',
+        '  requête + lecture JSON : 620 ms',
+      ].join('\n'),
+    )
+  })
+
+  it('pose chaque jalon une seule fois, le premier compte', () => {
+    performance.clearMarks()
+    marquer(JALONS.charger)
+    const premier = performance.getEntriesByName(JALONS.charger, 'mark')[0]!.startTime
+    marquer(JALONS.charger)
+    expect(performance.getEntriesByName(JALONS.charger, 'mark')).toHaveLength(1)
+    expect(jalonsDuDemarrage().find((j) => j.etape === 'chargement de l’arbre lancé')?.ms).toBe(premier)
   })
 })
