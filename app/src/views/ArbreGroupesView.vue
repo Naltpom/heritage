@@ -123,6 +123,7 @@ import { dansLaFenetre, transformationMonde, transformationRelative, viewBoxDe }
 import { alphaDeFiche, couleurBranche, styleDeFiche } from '@/arbre2/apparence'
 import { MARGE, anneauDe, creerMemoireDesTextes, libellesDesFiches, libellesDesFoyers, type Anneau } from '@/arbre2/libelles'
 import { AUCUN_SOMMET, sommetsDuGraphe } from '@/arbre2/sommets'
+import { prendreLeGrapheAnticipe } from '@/histoire/anticipation'
 import { avecCartesDeFinDeRecherche, estCarteDeFin } from '@/arbre2/cartesDeFin'
 import FinsDeRechercheDuVolet from '@/arbre2/FinsDeRechercheDuVolet.vue'
 import { COTES_DE_RECHERCHE, finDuCote, libelleDuCote, libelleDuMotif } from '@/lib/finDeRecherche'
@@ -577,7 +578,14 @@ async function obtenirLeGraphe(c: Chronometre, signal: AbortSignal): Promise<Gra
   if (etag !== null) retenirEtag(CLE_ETAG_GRAPHE, etag)
   else oublierEtag(CLE_ETAG_GRAPHE)
   const enReserve = identite && etag !== null ? memoireDeLArbre.grapheGarde(identite, etag) : Promise.resolve(null)
-  let reponse = await c.mesureAsync('requête + lecture JSON', () => chargerGraphe(signal))
+  // Partie dès le démarrage, avec la session (`histoire/anticipation.ts`), si elle a été
+  // demandée exactement ainsi ; un échec y retombe sur la requête ordinaire.
+  const anticipee = identite ? await prendreLeGrapheAnticipe(identite, etag) : null
+  let reponse = anticipee
+    ? await c.mesureAsync('requête + lecture JSON (anticipée au démarrage)', () =>
+        anticipee.promesse.catch(() => chargerGraphe(signal)),
+      )
+    : await c.mesureAsync('requête + lecture JSON', () => chargerGraphe(signal))
   if (reponse.statut === 'inchange') {
     const garde = await c.mesureAsync('mémoire locale : graphe', () => enReserve)
     if (garde && identite && etag !== null) return { graphe: garde, inchange: true, garde: { identite, etag } }
