@@ -53,6 +53,23 @@ final class EnTetesDeSecuriteTest extends CoreWebTestCase
         self::assertSame('Cookie, Authorization', $entetes->get('Vary'));
     }
 
+    /**
+     * `Server-Timing` sur toute réponse de l'API ({@see \App\Module\Core\EventSubscriber\ServerTimingSubscriber}) :
+     * `php` et `auth` pour une requête connectée, `php` au moins pour un refus du pare-feu.
+     */
+    public function testToutesLesReponsesApiDisentLeurTempsServeur(): void
+    {
+        $this->requete('GET', '/api/session');
+        self::assertResponseStatusCodeSame(Response::HTTP_UNAUTHORIZED);
+        self::assertMatchesRegularExpression('/(^|, )php;dur=\d+\.\d/', (string) $this->client->getResponse()->headers->get('Server-Timing'));
+
+        $this->creerUtilisateur('chrono@example.net');
+        $this->connexion('chrono@example.net');
+        $this->requete('GET', '/api/session');
+        self::assertResponseIsSuccessful();
+        self::assertMatchesRegularExpression('/^php;dur=\d+\.\d, auth;dur=\d+\.\d$/', (string) $this->client->getResponse()->headers->get('Server-Timing'));
+    }
+
     public function testLesEnTetesSontPosesAussiSurLesReponsesDErreur(): void
     {
         // Le cas qui compte : une réponse d'erreur non authentifiée ne doit pas être la

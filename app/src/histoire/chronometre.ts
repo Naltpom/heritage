@@ -117,12 +117,38 @@ export function jalonsDuDemarrage(): EtapeMesuree[] {
       const m = performance.getEntriesByName(nom, 'mark')[0]
       if (m) jalons.push({ etape: LIBELLES_DES_JALONS[nom] ?? nom, ms: m.startTime })
     }
-    const session = reseauDe('/api/session')
-    if (session) jalons.push({ etape: `  (dont attente de /api/session : ${Math.round(session.attente)} ms)`, ms: Number.NaN })
+    const session = detailDe('/api/session')
+    if (session) jalons.push({ etape: `  (/api/session : ${session})`, ms: Number.NaN })
   } catch {
     return []
   }
   return jalons
+}
+
+/**
+ * Le détail d'une requête, pour situer une attente : avant l'envoi (file du navigateur,
+ * connexion), l'attente de la réponse, et ce qu'en dit le serveur (`php`, `auth` : voir
+ * `Core\EventSubscriber\ServerTimingSubscriber`). Si `php` est bien plus court que
+ * l'attente, le temps se perd avant PHP — proxy, réseau.
+ */
+function detailDe(suffixe: string): string | null {
+  let e: PerformanceResourceTiming | undefined
+  try {
+    e = [...(performance.getEntriesByType('resource') as PerformanceResourceTiming[])]
+      .reverse()
+      .find((r) => new URL(r.name, location.href).pathname.endsWith(suffixe))
+  } catch {
+    return null
+  }
+  if (!e) return null
+  const ms = (v: number): string => `${Math.round(v)} ms`
+  const morceaux = [
+    `partie à ${ms(e.startTime)}`,
+    `avant l’envoi ${ms(e.requestStart - e.startTime)}`,
+    `attente ${ms(e.responseStart - e.requestStart)}`,
+  ]
+  for (const s of e.serverTiming ?? []) morceaux.push(`serveur ${s.name} ${ms(s.duration)}`)
+  return morceaux.join(', ')
 }
 
 /** La prochaine image réellement peinte : deux `requestAnimationFrame`. */

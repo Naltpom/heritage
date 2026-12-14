@@ -247,6 +247,12 @@ function enteteValide(v: unknown, identite: string): Entete | null {
 }
 
 export interface MemoireDeLArbre {
+  /**
+   * L'en-tête gardé, **quel que soit le lecteur** : à qui il appartient et sous quel
+   * `ETag`. Sert à anticiper le graphe avant que la session ne dise qui lit
+   * (`histoire/anticipation.ts`) ; l'identité est revérifiée avant tout usage.
+   */
+  enteteGarde(): Promise<{ identite: string; etag: string } | null>
   /** L'`ETag` du graphe gardé pour ce lecteur, à présenter en `If-None-Match` ; `null` sinon. */
   etagGarde(identite: string): Promise<string | null>
   /** Le graphe gardé sous cet `ETag` (après un `304`), ou `null`. */
@@ -335,6 +341,13 @@ export function creerMemoire({
     coffre ? enteteValide(await auPlusTard(coffre.lire(CLE_ENTETE), Math.min(delai, DELAI_DE_L_ENTETE)), identite) : null
 
   return {
+    async enteteGarde() {
+      if (!coffre) return null
+      const v = await auPlusTard(coffre.lire(CLE_ENTETE), Math.min(delai, DELAI_DE_L_ENTETE))
+      if (!estObjet(v) || v['format'] !== FORMAT || typeof v['identite'] !== 'string' || typeof v['etag'] !== 'string') return null
+      return { identite: v['identite'], etag: v['etag'] }
+    },
+
     async etagGarde(identite) {
       if (enMain?.identite === identite && enMain.graphe) return enMain.etag
       return (await lireEntete(identite))?.etag ?? null

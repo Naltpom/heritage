@@ -38,12 +38,35 @@ import { installerFiletDErreurs } from './composables/erreursGlobales'
 import { installerRattrapageChargement } from './router/rechargement'
 import './styles/main.css'
 import { JALONS, marquer } from './histoire/chronometre'
+import { anticiperLeGraphe } from './histoire/anticipation'
+
+/**
+ * Le code de la page demandée, chargé PENDANT l'attente de la session : sans cela, il ne
+ * partait qu'au montage, une fois la session reçue (~300 ms sur `/arbre`, relevé du
+ * 14/12/2026). Le routeur le redemandera ; le module, lui, n'est chargé qu'une fois. Une
+ * page où la garde redirige (connexion) aura fait charger un code inutile : rien de plus.
+ */
+function prechargerLaPage(): void {
+  try {
+    for (const route of routeur.resolve(window.location.pathname + window.location.search).matched) {
+      const composant = route.components?.['default']
+      if (typeof composant === 'function') void Promise.resolve((composant as () => unknown)()).catch(() => undefined)
+    }
+  } catch {
+    /* adresse inconnue du routeur : il s'en chargera lui-même */
+  }
+}
 
 async function demarrer(): Promise<void> {
   marquer(JALONS.main)
   installerRattrapageSession(routeur)
   const rattrapage = installerRattrapageChargement(routeur)
   enregistrerServiceWorker()
+
+  // Pendant que la session arrive (~0,4 s et plus), deux choses qui n'en ont pas besoin :
+  // le code de la page demandée, et — sur l'arbre — la requête du graphe.
+  prechargerLaPage()
+  anticiperLeGraphe(window.location)
 
   await assurerSessionChargee()
   marquer(JALONS.session)
