@@ -71,13 +71,22 @@ final class EtatVivant
             return;
         }
 
-        /** @var list<Person> $population */
-        $population = $this->personnes->createQueryBuilder('p')
-            ->orderBy('p.id', \SortDirection::Ascending)
+        // Trois colonnes, pas des entités : hydrater toute la population en `Person`
+        // coûtait 0,4 s par requête sur 6 000 personnes, pour une poignée de médianes.
+        /** @var list<array{generation: int|string|null, naissanceMax: \DateTimeInterface|string|null, naissanceBrute: string|null}> $lignes */
+        $lignes = $this->personnes->createQueryBuilder('p')
+            ->select('p.generation AS generation', 'p.birth.max AS naissanceMax', 'p.birth.raw AS naissanceBrute')
             ->getQuery()
-            ->getResult();
+            ->getArrayResult();
 
-        $this->medianes = $this->regle->medianesParGeneration($population);
+        $this->medianes = $this->regle->medianesDesNaissances(array_map(
+            static fn (array $l): array => [
+                null !== $l['generation'] ? (int) $l['generation'] : null,
+                \is_string($l['naissanceMax']) ? new \DateTimeImmutable($l['naissanceMax']) : $l['naissanceMax'],
+                $l['naissanceBrute'],
+            ],
+            $lignes,
+        ));
         $this->seuil = $this->reglages->seuilVivantAnnees();
         // L'année est figée pour la requête : deux fiches de la même réponse ne doivent
         // pas pouvoir tomber de part et d'autre d'un passage à minuit le 31 décembre.

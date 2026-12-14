@@ -6,6 +6,7 @@ namespace App\Module\Tree\Serializer;
 
 use App\Module\Tree\Service\CalculParente;
 use App\Module\Tree\Service\FournisseurDeJeuDePlacement;
+use App\Module\Tree\Service\LignagesDeParente;
 use App\Module\Tree\ValueObject\IdentifiantDeNoeud;
 use App\Module\Tree\ValueObject\JeuDePlacement;
 
@@ -63,7 +64,35 @@ final class ParenteDuLecteur
         private readonly CalculParente $calcul,
         private readonly PersonneDuLecteur $pointDeVue,
         private readonly FournisseurDeJeuDePlacement $fournisseur,
+        private readonly LignagesDeParente $lignages,
     ) {
+    }
+
+    /**
+     * Le libellé d'**une seule** fiche : celui de `GET /api/arbre/personnes/{id}`.
+     *
+     * {@see pour()} nomme tout l'arbre pour en lire une ligne — juste pour le tableau, qui
+     * les affiche toutes, ruineux pour une fiche : 1,5 s sur 6 000 personnes, à chaque
+     * ouverture. Ici on ne charge que les lignées utiles ({@see LignagesDeParente}), avec
+     * les mêmes règles et le même ego. Si l'arbre de cet ego est déjà en mémoire, on le lit.
+     */
+    public function pourUneFiche(LecteurDeLArbre $lecteur, ?int $personneId): ?string
+    {
+        if (null === $personneId) {
+            return null;
+        }
+
+        $egoDuLecteur = $this->pointDeVue->pour($lecteur);
+
+        if (null === $egoDuLecteur) {
+            return null;
+        }
+
+        if (isset($this->memoire[$egoDuLecteur])) {
+            return $this->memoire[$egoDuLecteur][IdentifiantDeNoeud::personne($personneId)] ?? null;
+        }
+
+        return $this->lignages->libelle($egoDuLecteur, $personneId);
     }
 
     public function pour(LecteurDeLArbre $lecteur, ?int $personneId): ?string
