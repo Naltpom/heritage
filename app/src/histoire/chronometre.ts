@@ -28,6 +28,11 @@ export interface ReseauDuGraphe {
 export interface ReleveDuChargement {
   /** Depuis la navigation : n'a de sens qu'après un F5, pas après un clic dans l'app. */
   depuisLaNavigation: number | null
+  /**
+   * Les jalons du démarrage, **depuis le F5** ({@link jalonsDuDemarrage}) : ce qui se
+   * passe avant que l'arbre ne commence à se charger. Vide hors d'un F5.
+   */
+  jalons?: EtapeMesuree[]
   etapes: EtapeMesuree[]
   reseau: ReseauDuGraphe | null
   personnes: number
@@ -69,6 +74,57 @@ export function creerChronometre(maintenant: () => number = () => performance.no
   }
 }
 
+/**
+ * Les jalons du démarrage de l'application, posés par {@link marquer}.
+ *
+ * Relevé du 14/12/2026 : « Depuis le F5 : 2 517 ms », dont ~950 ms seulement dans les
+ * étapes ci-dessus. Le reste se passe AVANT `charger()` — HTML, code, session, montage,
+ * code de la page — et ce relevé ne le voyait pas. Chaque jalon est un instant depuis la
+ * navigation, pas une durée : l'écart entre deux lignes est le temps de la phase.
+ */
+export const JALONS = {
+  main: 'heritage:main',
+  session: 'heritage:session',
+  monte: 'heritage:application-montee',
+  codeDeLaPage: 'heritage:code-de-la-page',
+  charger: 'heritage:charger',
+} as const
+
+const LIBELLES_DES_JALONS: Record<string, string> = {
+  [JALONS.main]: 'code principal lancé (main.ts)',
+  [JALONS.session]: 'session reçue',
+  [JALONS.monte]: 'application montée',
+  [JALONS.codeDeLaPage]: 'code de la page prêt',
+  [JALONS.charger]: 'chargement de l’arbre lancé',
+}
+
+/** Pose un jalon ; le premier de chaque nom compte. Sans `performance`, ne fait rien. */
+export function marquer(nom: string): void {
+  try {
+    if (performance.getEntriesByName(nom, 'mark').length === 0) performance.mark(nom)
+  } catch {
+    /* navigateur sans User Timing : pas de jalon */
+  }
+}
+
+/** HTML reçu, puis chaque jalon posé, puis la session vue du réseau — en ms depuis le F5. */
+export function jalonsDuDemarrage(): EtapeMesuree[] {
+  const jalons: EtapeMesuree[] = []
+  try {
+    const nav = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined
+    if (nav) jalons.push({ etape: 'HTML reçu', ms: nav.responseEnd })
+    for (const nom of Object.values(JALONS)) {
+      const m = performance.getEntriesByName(nom, 'mark')[0]
+      if (m) jalons.push({ etape: LIBELLES_DES_JALONS[nom] ?? nom, ms: m.startTime })
+    }
+    const session = reseauDe('/api/session')
+    if (session) jalons.push({ etape: `  (dont attente de /api/session : ${Math.round(session.attente)} ms)`, ms: Number.NaN })
+  } catch {
+    return []
+  }
+  return jalons
+}
+
 /** La prochaine image réellement peinte : deux `requestAnimationFrame`. */
 export function apresLaPeinture(): Promise<void> {
   return new Promise((fin) => {
@@ -101,6 +157,11 @@ export function enTexte(r: ReleveDuChargement): string {
   const ms = (v: number): string => `${Math.round(v)} ms`
   const lignes = [`Arbre : ${r.personnes} personnes, ${r.noeuds} nœuds`]
   if (r.depuisLaNavigation !== null) lignes.push(`Depuis le F5 : ${ms(r.depuisLaNavigation)}`)
+  if (r.jalons?.length) {
+    lignes.push('Avant l’arbre (instants depuis le F5) :')
+    for (const j of r.jalons) lignes.push(Number.isNaN(j.ms) ? `  ${j.etape}` : `  ${j.etape} : ${ms(j.ms)}`)
+    lignes.push('Chargement de l’arbre (durées) :')
+  }
   for (const e of r.etapes) lignes.push(`  ${e.etape} : ${ms(e.ms)}`)
   if (r.reseau) {
     const n = r.reseau

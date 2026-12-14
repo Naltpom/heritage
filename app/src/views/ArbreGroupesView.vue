@@ -136,7 +136,17 @@ import {
   type FicheHistoire,
   type Quart,
 } from '@/histoire/lignees'
-import { apresLaPeinture, creerChronometre, premierChargement, publier, reseauDe, type Chronometre } from '@/histoire/chronometre'
+import {
+  apresLaPeinture,
+  creerChronometre,
+  JALONS,
+  jalonsDuDemarrage,
+  marquer,
+  premierChargement,
+  publier,
+  reseauDe,
+  type Chronometre,
+} from '@/histoire/chronometre'
 import { cleDeDisposition, identiteDuLecteur, memoireDeLArbre } from '@/histoire/memoire'
 import { disposerEnGroupes, type DispositionGroupes, type OptionsGroupes, type RectangleDeGroupe } from '@/arbre2/groupes'
 import { auFormat } from '@/histoire/cartes'
@@ -201,6 +211,8 @@ const props = withDefaults(
   }>(),
   { moteur: 'groupes', disposerLesGroupes: disposerEnGroupes },
 )
+// Le code de la page est arrivé et s'exécute : jalon du relevé de chargement.
+marquer(JALONS.codeDeLaPage)
 
 const estMobile = useEstMobile()
 const { fermerTiroirs, unTiroirEstOuvert, ouvert: ouvertTiroir } = useTiroirs()
@@ -610,6 +622,7 @@ async function obtenirSansMemoire(c: Chronometre, signal: AbortSignal, personId:
 let jetonChargement = 0
 
 async function charger(): Promise<void> {
+  marquer(JALONS.charger)
   const jeton = ++jetonChargement
   const signal = relecture.signal()
   chargement.value = true
@@ -658,6 +671,7 @@ async function charger(): Promise<void> {
     await c.mesureAsync('première image', () => apresLaPeinture())
     publier({
       depuisLaNavigation: apresUnF5 ? performance.now() : null,
+      jalons: apresUnF5 ? jalonsDuDemarrage() : [],
       etapes: c.etapes(),
       reseau: reseauDe('/arbre/graphe'),
       personnes: graphe.noeuds.filter((n) => n.type === 'personne').length,

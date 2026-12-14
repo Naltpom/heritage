@@ -37,17 +37,21 @@ import { demarrerPush } from './composables/usePush'
 import { installerFiletDErreurs } from './composables/erreursGlobales'
 import { installerRattrapageChargement } from './router/rechargement'
 import './styles/main.css'
+import { JALONS, marquer } from './histoire/chronometre'
 
 async function demarrer(): Promise<void> {
+  marquer(JALONS.main)
   installerRattrapageSession(routeur)
   const rattrapage = installerRattrapageChargement(routeur)
   enregistrerServiceWorker()
 
   await assurerSessionChargee()
+  marquer(JALONS.session)
 
   const app = createApp(App)
   installerFiletDErreurs(app, { signalerEchecDeChargement: rattrapage.signalerEchec })
   app.use(routeur).mount('#app')
+  marquer(JALONS.monte)
 
   // 4. Le push, **après** le montage et sans l'attendre : à chaque session
   //    connectée, l'abonnement du téléphone est vérifié et renvoyé au serveur.

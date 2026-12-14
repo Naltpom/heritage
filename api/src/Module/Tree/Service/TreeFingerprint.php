@@ -341,6 +341,47 @@ final class TreeFingerprint
 
     private function horodatage(mixed $valeur, string $format, bool $versUtc): string
     {
+        if (\is_string($valeur) && null !== ($canonique = self::dejaCanonique($valeur, $format))) {
+            return $canonique;
+        }
+
+        return $this->horodatageParDateTime($valeur, $format, $versUtc);
+    }
+
+    /**
+     * Le raccourci : une chaîne **déjà** au format canonique se recopie, sans `DateTime`.
+     *
+     * Avec 274 personnes, construire un `DateTimeImmutable` par date ne coûtait rien. Avec
+     * 12 000 lignes et sept dates par personne, c'était la moitié des 350 ms que l'empreinte
+     * prenait **à chaque requête du graphe**, `304` compris.
+     *
+     * Le raccourci ne prend que ce dont il est certain de rendre **exactement** ce que
+     * rendrait {@see horodatageParDateTime()} : une date `AAAA-MM-JJ` valide (pas de
+     * `2026-02-30`, que `DateTime` normaliserait), et un instant `AAAA-MM-JJ HH:MM:SS` sans
+     * fraction, sans décalage ou en UTC (`+00`, `+00:00`) — celui de PostgreSQL comme celui
+     * de SQLite. Tout le reste passe par le chemin lent. `EmpreinteDeLArbreTest` compare les
+     * deux chemins sur un corpus de valeurs, bord compris.
+     */
+    private static function dejaCanonique(string $valeur, string $format): ?string
+    {
+        if ('Y-m-d' === $format) {
+            return 1 === preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $valeur, $m) && checkdate((int) $m[2], (int) $m[3], (int) $m[1])
+                ? $valeur
+                : null;
+        }
+
+        if (1 !== preg_match('/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2}):(\d{2})(?:\+00(?::?00)?)?$/', $valeur, $m)
+            || !checkdate((int) $m[2], (int) $m[3], (int) $m[1])
+            || (int) $m[4] > 23 || (int) $m[5] > 59 || (int) $m[6] > 59
+        ) {
+            return null;
+        }
+
+        return \sprintf('%s-%s-%sT%s:%s:%s', $m[1], $m[2], $m[3], $m[4], $m[5], $m[6]);
+    }
+
+    private function horodatageParDateTime(mixed $valeur, string $format, bool $versUtc): string
+    {
         try {
             // Le fuseau passé en second argument ne s'applique **que** si la chaîne n'en
             // porte pas : c'est ce qui rend l'horodatage sans décalage de SQLite

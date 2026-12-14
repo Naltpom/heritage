@@ -214,6 +214,39 @@ final class EmpreinteDeLArbreTest extends TestCase
         );
     }
 
+    /**
+     * Le raccourci de {@see TreeFingerprint} (une chaîne déjà canonique se recopie) rend,
+     * valeur pour valeur, ce que rend le chemin par `DateTime` — sinon l'empreinte changerait
+     * de valeur au déploiement, ou pire, différerait selon le chemin pris.
+     *
+     * Le corpus couvre ce que PostgreSQL et SQLite rendent, et les bords que le raccourci
+     * doit **refuser** : date impossible, fraction de seconde, autre fuseau, heure seule.
+     */
+    public function testLeRaccourciDesDatesRendCeQueRendDateTime(): void
+    {
+        $canonique = new \ReflectionMethod(TreeFingerprint::class, 'canonique');
+        $lent = new \ReflectionMethod(TreeFingerprint::class, 'horodatageParDateTime');
+
+        $dates = ['1998-05-18', '0950-01-01', '1901-01-01', '2024-02-29', '2026-02-30', '2026-13-01', '1998-5-18', '18/05/1998', ''];
+        $instants = [
+            '2026-09-16 17:12:59+00', '2026-09-16 17:12:59', '2026-09-16T17:12:59', '2026-09-16 17:12:59+00:00',
+            '2026-09-16 17:12:59+0000', '2026-09-16 17:12:59+02', '2026-09-16 17:12:59.123456+00', '2026-09-16 24:00:00',
+            '2026-02-30 10:00:00', '2026-12-31 23:59:59+00', '17:12:59', '1901-01-01 00:00:00',
+        ];
+
+        foreach ($dates as $v) {
+            foreach (['date_immutable', 'date'] as $type) {
+                self::assertSame($lent->invoke($this->empreinte, $v, 'Y-m-d', false), $canonique->invoke($this->empreinte, $v, $type), "date « {$v} »");
+            }
+        }
+
+        foreach ($instants as $v) {
+            foreach (['datetimetz_immutable', 'datetime_immutable', 'datetimetz', 'datetime'] as $type) {
+                self::assertSame($lent->invoke($this->empreinte, $v, 'Y-m-d\TH:i:s', true), $canonique->invoke($this->empreinte, $v, $type), "instant « {$v} » ({$type})");
+            }
+        }
+    }
+
     private function personne(string $nom): Person
     {
         $personne = new Person('Jean '.$nom);
