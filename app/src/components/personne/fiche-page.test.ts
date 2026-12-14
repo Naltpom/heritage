@@ -180,6 +180,7 @@ beforeEach(() => {
   etat.regime.value = 'membre'
   etat.vueEmpruntee.value = null
   etat.route.query = {}
+  etat.route.params = { id: '17' }
   etat.fiche.value = null
 })
 
@@ -298,9 +299,31 @@ describe('La vue — l’onglet par défaut et `?onglet=`', () => {
 
   it('rend la carte réduite pour une fiche réduite, pas une erreur', async () => {
     etat.fiche.value = RESTREINTE
+    etat.route.params = { id: String(RESTREINTE.id) }
     const html = await rendre(PersonneView)
     expect(html).toContain('data-fiche-reduite')
     expect(html).not.toContain('aria-label="Sections de la fiche"')
+  })
+})
+
+describe('La vue — passer d’une fiche à une autre', () => {
+  it('ne montre pas la fiche précédente pendant que la suivante se charge', async () => {
+    // La charge en mémoire est celle de la fiche 17 ; l'URL dit déjà 18.
+    etat.fiche.value = ficheComplete()
+    etat.route.params = { id: '18' }
+    const html = await rendre(PersonneView)
+
+    expect(html).toContain('Chargement de la fiche')
+    expect(html).not.toContain('Marne Dolomite Sureau')
+    expect(html).not.toContain('aria-label="Sections de la fiche"')
+  })
+
+  it('montre la fiche dès que la charge est celle de l’URL', async () => {
+    etat.fiche.value = ficheComplete()
+    const html = await rendre(PersonneView)
+
+    expect(html).not.toContain('Chargement de la fiche')
+    expect(html).toContain('Marne Dolomite Sureau')
   })
 })
 

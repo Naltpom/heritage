@@ -103,7 +103,6 @@ const identifiant = computed(() => Number(route.params['id']))
 const {
   donnees: fiche,
   erreur,
-  chargement,
   executer,
 } = useAppelApi<FichePersonne>(() => lireFichePersonne(identifiant.value))
 
@@ -115,12 +114,25 @@ const {
  * cela, `fiche.birth ?? '—'` compilerait et afficherait un tiret — « on ne sait
  * pas » — là où la vérité est « vous n'avez pas le droit de savoir ».
  */
+/**
+ * La fiche **de l'URL**, et d'aucune autre.
+ *
+ * Passer d'une fiche à une autre garde la précédente dans `donnees` jusqu'à l'arrivée de
+ * la suivante : l'URL disait Pierre, l'écran montrait encore Paul, et rien ne le
+ * signalait. Une charge dont l'`id` n'est pas celui de la route ne s'affiche donc pas —
+ * on montre le chargement. Une relecture de la **même** fiche (`recharger`, après une
+ * édition) garde, elle, l'écran en place : l'`id` n'a pas changé.
+ */
+const ficheDeLaRoute = computed<FichePersonne | null>(() =>
+  fiche.value !== null && fiche.value.id === identifiant.value ? fiche.value : null,
+)
+
 const complete = computed<FichePersonneComplete | null>(() =>
-  fiche.value !== null && fiche.value.visibilite === 'complete' ? fiche.value : null,
+  ficheDeLaRoute.value !== null && ficheDeLaRoute.value.visibilite === 'complete' ? ficheDeLaRoute.value : null,
 )
 
 const restreinte = computed(() =>
-  fiche.value !== null && fiche.value.visibilite === 'restreinte' ? fiche.value : null,
+  ficheDeLaRoute.value !== null && ficheDeLaRoute.value.visibilite === 'restreinte' ? ficheDeLaRoute.value : null,
 )
 
 /** L'onglet ouvert, lu dans `?onglet=`. Identité par défaut ; les trois
@@ -167,8 +179,9 @@ watch(identifiant, () => {
 
 <template>
   <div class="w-full">
-    <!-- Chargement : la place du contenu à venir, pas une page blanche. -->
-    <div v-if="chargement && fiche === null" class="mx-auto w-full max-w-[1040px] px-8 py-6 max-md:px-4">
+    <!-- Chargement : la place du contenu à venir, pas une page blanche — ni la fiche
+         précédente, quand on passe de l'une à l'autre. -->
+    <div v-if="ficheDeLaRoute === null && erreur === null" class="mx-auto w-full max-w-[1040px] px-8 py-6 max-md:px-4">
       <PanneauBase>
         <p class="mb-3 text-sm text-attenue" role="status">Chargement de la fiche…</p>
         <SqueletteChargement :lignes="6" />
