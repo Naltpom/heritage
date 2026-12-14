@@ -199,7 +199,7 @@ final readonly class NormaliseurDePersonne
             // de quelqu'un d'autre. {@see ParenteDuLecteur} porte ce choix et les trois
             // cas où il rend `null` — compte en attente, bascule active, pas de
             // rattachement.
-            'parente' => $this->parente->pour($lecteur, $id),
+            'parente' => $this->parente->pourUneFiche($lecteur, $id),
             'portrait' => null !== $id ? $this->medias->portraitDe($id, $lecteur) : null,
             'parents' => $this->parents($filiations, $personne, $cercle, $vivants),
             'fratrie' => $this->fratrie($personne, $famillesDOrigine, $cercle, $vivants),

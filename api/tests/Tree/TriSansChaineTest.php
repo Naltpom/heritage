@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Tests\Tree;
 
-use App\Module\Tree\Serializer\EtatVivant;
 use App\Module\Tree\Service\VueDeLArbrePourChronologie;
 use App\Module\Tree\Service\VueDeLArbrePourMembership;
 use PHPUnit\Framework\TestCase;
@@ -64,7 +63,8 @@ final class TriSansChaineTest extends TestCase
     {
         return [
             VueDeLArbrePourChronologie::class => 3,
-            EtatVivant::class => 1,
+            // `EtatVivant` en est sorti le 14/12/2026 : il ne lit plus que trois colonnes
+            // pour ses médianes, sans aucun tri — il n'a donc plus d'appel à garder.
             // `:146` est traversé à CHAQUE connexion : c'est la ligne qui produisait le
             // plus d'entrées au journal.
             VueDeLArbrePourMembership::class => 4,
@@ -75,7 +75,7 @@ final class TriSansChaineTest extends TestCase
     {
         $attendus = self::appelsAttendus();
 
-        self::assertCount(3, $attendus, 'Ce lot couvre trois fichiers ; la table en décrit un autre nombre.');
+        self::assertCount(2, $attendus, 'Ce lot couvre deux fichiers ; la table en décrit un autre nombre.');
 
         foreach ($attendus as $classe => $nombre) {
             $source = self::source($classe);

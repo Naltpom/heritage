@@ -235,6 +235,55 @@ final class CalculParenteTest extends TestCase
     }
 
     /**
+     * Le chemin de la fiche ({@see CalculParente::entre()}) rend, pour **chaque** personne
+     * et **chaque** ego, le libellé du calcul complet — sur un arbre qui réunit les cas
+     * tordus : implexe, adoption (dont une seconde famille sans époux connu), conjoint
+     * nommé par alliance, conjoint sans lien, remariage.
+     */
+    public function testLeCheminDUneFicheRendLeMemeLibelleQueLeCalculComplet(): void
+    {
+        $sexes = [
+            'p1' => Sex::Masculin, 'p2' => Sex::Masculin, 'p3' => Sex::Feminin, 'p4' => Sex::Masculin,
+            'p5' => Sex::Feminin, 'p6' => Sex::Masculin, 'p7' => Sex::Feminin, 'p8' => Sex::Feminin,
+            'p9' => Sex::Masculin, 'p10' => Sex::Feminin, 'p11' => Sex::Masculin, 'p12' => Sex::Feminin,
+            'p13' => Sex::Masculin, 'p14' => Sex::Feminin, 'p15' => Sex::Inconnu,
+        ];
+        $familles = [
+            ['epoux' => ['p2', 'p3'], 'enfants' => ['p1', 'p6']],
+            ['epoux' => ['p4', 'p5'], 'enfants' => ['p2', 'p7']],
+            // Implexe : p8 descend de p4/p5 par deux chemins.
+            ['epoux' => ['p7', 'p9'], 'enfants' => ['p10']],
+            ['epoux' => ['p11', 'p10'], 'enfants' => ['p8']],
+            ['epoux' => ['p6', 'p8'], 'enfants' => ['p12']],
+            // Adoption : p12 rattachée ensuite à une famille sans époux — elle l'emporte.
+            ['epoux' => [], 'enfants' => ['p12']],
+            // Remariage de p6, puis un conjoint sans aucun lien.
+            ['epoux' => ['p6', 'p14'], 'enfants' => []],
+            ['epoux' => ['p13', 'p15'], 'enfants' => []],
+            // L'époux d'une tante.
+            ['epoux' => ['p13', 'p7'], 'enfants' => []],
+        ];
+
+        $service = new CalculParente();
+
+        foreach (array_keys($sexes) as $ego) {
+            $jeu = $this->jeu($sexes, $familles, $ego);
+            $complet = $service->pourTous($jeu);
+            $adjacence = $service->adjacenceDe($jeu);
+
+            foreach (array_keys($sexes) as $id) {
+                self::assertSame(
+                    $complet[$id],
+                    $service->entre($adjacence['parents'], $adjacence['conjoints'], $sexes, $ego, $id),
+                    \sprintf('%s vu depuis %s', $id, $ego),
+                );
+            }
+        }
+
+        self::assertNull($service->entre([], [], $sexes, 'p1', 'p999'));
+    }
+
+    /**
      * Les identifiants portent leur préfixe, et c'est ce qui évite la collision :
      * `tree_person.id` et `tree_family.id` sont deux séquences indépendantes, donc la
      * personne 1 et la famille 1 existent toutes les deux.

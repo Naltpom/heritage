@@ -79,6 +79,58 @@ final class CalculParente
     }
 
     /**
+     * Le libellé d'**une** personne, depuis des lignées partielles — le chemin de la fiche.
+     *
+     * {@see pourTous()} exige l'arbre entier, et la fiche n'en jette pas moins 6 063
+     * libellés sur 6 064. Or le libellé d'une personne ne dépend que de trois lignées :
+     * les ascendants de l'ego, les siens, et — pour la seconde passe — ceux de ses
+     * conjoints. {@see LignagesDeParente} les charge seules ; ce calcul applique dessus
+     * **exactement** les règles de {@see pourTous()}, par les mêmes méthodes privées.
+     * `CalculParenteTest` vérifie l'égalité des deux chemins sur tout un arbre.
+     *
+     * `$parents` et `$conjoints` ont la forme de {@see adjacence()} — même ordre, même
+     * écrasement à l'adoption — et doivent couvrir au moins ces trois lignées.
+     *
+     * @param array<string, list<string>> $parents   enfant → époux de sa famille d'origine
+     * @param array<string, list<string>> $conjoints personne → conjoints, dans l'ordre des familles
+     * @param array<string, Sex>          $sexes     la personne et ses conjoints, au moins
+     */
+    public function entre(array $parents, array $conjoints, array $sexes, string $ego, string $idPersonne): ?string
+    {
+        if (!isset($sexes[$idPersonne])) {
+            return null;
+        }
+
+        $ascendantsEgo = $this->ascendants($parents, $ego);
+        $lien = $this->parSang($parents, $ascendantsEgo, $ego, $idPersonne, $sexes[$idPersonne]);
+
+        if (null !== $lien) {
+            return $lien;
+        }
+
+        // La seconde passe ne lit que le lien par le sang des conjoints.
+        $parSang = [];
+
+        foreach ($conjoints[$idPersonne] ?? [] as $conjoint) {
+            $parSang[$conjoint] = isset($sexes[$conjoint])
+                ? $this->parSang($parents, $ascendantsEgo, $ego, $conjoint, $sexes[$conjoint])
+                : null;
+        }
+
+        return $this->parAlliance($conjoints, $parSang, $idPersonne, $sexes[$idPersonne]);
+    }
+
+    /**
+     * L'adjacence d'un jeu complet, exposée pour que les tests comparent les deux chemins.
+     *
+     * @return array{parents: array<string, list<string>>, conjoints: array<string, list<string>>}
+     */
+    public function adjacenceDe(JeuDePlacement $jeu): array
+    {
+        return $this->adjacence($jeu);
+    }
+
+    /**
      * Parents, enfants et conjoints, dérivés des familles.
      *
      * **L'ordre des listes est de la donnée, pas de la présentation** : la seconde passe

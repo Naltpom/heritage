@@ -120,11 +120,30 @@ final class ReglePersonneVivante
      */
     public function medianesParGeneration(array $population): array
     {
-        $annees = [];
+        $naissances = [];
 
         foreach ($population as $personne) {
-            $generation = $personne->getGeneration();
-            $annee = $this->anneeDeNaissanceHaute($personne);
+            $naissances[] = [$personne->getGeneration(), $personne->getBirth()->getMax(), $personne->getBirth()->getRaw()];
+        }
+
+        return $this->medianesDesNaissances($naissances);
+    }
+
+    /**
+     * Les mêmes médianes, depuis trois colonnes seulement — génération, `birth_max`,
+     * `birth_raw` — et non depuis des entités : {@see \App\Module\Tree\Serializer\EtatVivant}
+     * n'a pas à hydrater 6 000 `Person` pour une poignée d'entiers.
+     *
+     * @param iterable<array{0: int|null, 1: \DateTimeInterface|null, 2: string|null}> $naissances
+     *
+     * @return array<int, int>
+     */
+    public function medianesDesNaissances(iterable $naissances): array
+    {
+        $annees = [];
+
+        foreach ($naissances as [$generation, $max, $brut]) {
+            $annee = $this->anneeHaute($max, $brut);
 
             if (null !== $generation && null !== $annee) {
                 $annees[$generation][] = $annee;
@@ -178,11 +197,13 @@ final class ReglePersonneVivante
      */
     private function anneeDeNaissanceHaute(Person $personne): ?int
     {
-        $naissance = $personne->getBirth();
-        $max = $naissance->getMax();
+        return $this->anneeHaute($personne->getBirth()->getMax(), $personne->getBirth()->getRaw());
+    }
 
+    private function anneeHaute(?\DateTimeInterface $max, ?string $brut): ?int
+    {
         return null !== $max
             ? (int) $max->format('Y')
-            : $this->dates->anneeMax($naissance->getRaw());
+            : $this->dates->anneeMax($brut);
     }
 }
