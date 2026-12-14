@@ -331,7 +331,7 @@ final class RoutesDeLArbreTest extends ArbreWebTestCase
         self::assertMatchesRegularExpression('/effectif;desc="\d+"/', $minutage);
         self::assertMatchesRegularExpression('/, total;dur=\d+\.\d(, |$)/', $minutage);
         // Puis le minutage commun à toute l'API (`Core\EventSubscriber\ServerTimingSubscriber`).
-        self::assertMatchesRegularExpression('/, php;dur=\d+\.\d, auth;dur=\d+\.\d$/', $minutage);
+        self::assertMatchesRegularExpression('/, php;dur=\d+\.\d, auth;dur=\d+\.\d, boot;dur=\d+\.\d, controleur;dur=\d+\.\d$/', $minutage);
 
         $this->client->request('GET', '/api/arbre/graphe', server: [
             'HTTP_ACCEPT' => 'application/json',
@@ -339,7 +339,7 @@ final class RoutesDeLArbreTest extends ArbreWebTestCase
         ]);
 
         self::assertSame(Response::HTTP_NOT_MODIFIED, $this->client->getResponse()->getStatusCode());
-        self::assertMatchesRegularExpression('/^etag;dur=.*, total;dur=\d+\.\d, php;dur=\d+\.\d, auth;dur=\d+\.\d$/', (string) $this->client->getResponse()->headers->get('Server-Timing'), 'Un 304 dit aussi ce qu’il a coûté.');
+        self::assertMatchesRegularExpression('/^etag;dur=.*, total;dur=\d+\.\d, php;dur=\d+\.\d, auth;dur=\d+\.\d, boot;dur=\d+\.\d, controleur;dur=\d+\.\d$/', (string) $this->client->getResponse()->headers->get('Server-Timing'), 'Un 304 dit aussi ce qu’il a coûté.');
     }
 
     /**

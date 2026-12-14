@@ -67,7 +67,7 @@ final class EnTetesDeSecuriteTest extends CoreWebTestCase
         $this->connexion('chrono@example.net');
         $this->requete('GET', '/api/session');
         self::assertResponseIsSuccessful();
-        self::assertMatchesRegularExpression('/^php;dur=\d+\.\d, auth;dur=\d+\.\d$/', (string) $this->client->getResponse()->headers->get('Server-Timing'));
+        self::assertMatchesRegularExpression('/^php;dur=\d+\.\d, auth;dur=\d+\.\d, boot;dur=\d+\.\d, controleur;dur=\d+\.\d$/', (string) $this->client->getResponse()->headers->get('Server-Timing'));
     }
 
     public function testLesEnTetesSontPosesAussiSurLesReponsesDErreur(): void

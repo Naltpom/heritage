@@ -343,7 +343,9 @@ export function creerMemoire({
   return {
     async enteteGarde() {
       if (!coffre) return null
-      const v = await auPlusTard(coffre.lire(CLE_ENTETE), Math.min(delai, DELAI_DE_L_ENTETE))
+      // Le délai long, pas celui de l'en-tête : au démarrage, IndexedDB s'ouvre à peine, et
+      // l'anticipation a toute l'attente de la session devant elle.
+      const v = await auPlusTard(coffre.lire(CLE_ENTETE), delai)
       if (!estObjet(v) || v['format'] !== FORMAT || typeof v['identite'] !== 'string' || typeof v['etag'] !== 'string') return null
       return { identite: v['identite'], etag: v['etag'] }
     },
