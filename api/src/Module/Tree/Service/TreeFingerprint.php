@@ -8,6 +8,7 @@ use App\Module\Tree\Entity\Child;
 use App\Module\Tree\Entity\Family;
 use App\Module\Tree\Entity\Person;
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\Platforms\PostgreSQLPlatform;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\EntityManagerInterface;
 
@@ -48,20 +49,32 @@ use Doctrine\ORM\EntityManagerInterface;
  * question à trancher est : *cette écriture peut-elle déplacer un nœud ou changer une
  * parenté ?* Si non, elle n'a rien à y faire.
  *
- * ## Pourquoi le haché est calculé en PHP et non par la base
+ * ## Où le haché est calculé — révision du 14/12/2026
  *
- * La première version portait la requête du § 2.3 telle quelle —
- * `sha256(convert_to(string_agg(p::text, …)))`. **C'est du PostgreSQL pur**, et toute la
- * suite de tests tourne sur SQLite : la route du graphe levait une `DBALException` avant
- * même d'atteindre le placement.
+ * **Sur PostgreSQL, par la base** ({@see parPostgresql()}) : le § 2.3 tel quel,
+ * `sha256(convert_to(string_agg(t::text, …)))` sur les trois tables. **Ailleurs** — SQLite,
+ * c'est-à-dire la suite de tests —, en PHP, par la projection canonique ci-dessous.
  *
- * On aurait pu brancher sur le dialecte. On ne l'a pas fait, pour la raison qui a déjà
- * fait écarter le compteur : **deux implémentations qui doivent produire le même haché
- * finiront par diverger**, et la divergence ne se verrait qu'en service — un cache qui
- * ne s'invalide jamais, ou qui s'invalide toujours. Une seule implémentation ne peut pas
- * se désynchroniser d'elle-même.
+ * La version d'origine avait écarté le calcul par la base (« deux implémentations qui
+ * doivent produire le même haché finiront par diverger »), et le volume rendait le choix
+ * gratuit : 551 lignes. Il ne l'est plus : à 12 000 lignes, la projection PHP coûtait
+ * **200 à 375 ms à chaque requête** qui consulte un cache de l'arbre — le graphe, `304`
+ * compris, mais aussi `/api/session`, dont le cercle a sa clé ici (relevé du 14/12/2026 :
+ * 238 ms sur 284 pour la session). La base fait la même chose en ~80 ms.
  *
- * Le volume rend le choix gratuit : 274 + 103 + 174 = 551 lignes courtes.
+ * Ce qui a changé dans le raisonnement : **les deux moteurs n'ont pas à rendre le même
+ * haché.** Aucun cache n'est partagé entre eux ; il suffit que chacun rende une valeur
+ * stable tant que la donnée l'est, et qui change dès qu'elle change. Le risque réel que
+ * nommait la version d'origine est ailleurs — une implémentation que la suite SQLite ne voit
+ * pas, et qui raterait un changement en service. Il est fermé par un test **sur
+ * PostgreSQL** (`EmpreinteEntreMoteursTest`, joué par la CI) : chaque écriture
+ * structurante la change, une écriture hors périmètre ne la change pas.
+ *
+ * `t::text` porte **toutes** les colonnes, découvertes par la base elle-même : une colonne
+ * ajoutée entre dans l'empreinte sans que personne y pense, comme avec les métadonnées
+ * Doctrine côté PHP. Sa forme texte dépend des réglages de session (`TimeZone`,
+ * `DateStyle`) : les changer change l'empreinte, donc vide les caches une fois — un coût,
+ * jamais une erreur.
  *
  * ## Ce qui rend le haché indépendant du moteur
  *
@@ -138,7 +151,43 @@ final class TreeFingerprint
     /** 64 caractères hexadécimaux, utilisables tels quels en segment de clé de cache. */
     public function empreinte(): string
     {
-        return $this->memoire ??= $this->chrono->mesure('empreinte', fn (): string => hash('sha256', $this->projectionCanonique()));
+        return $this->memoire ??= $this->chrono->mesure(
+            'empreinte',
+            fn (): string => $this->parPostgresql() ?? hash('sha256', $this->projectionCanonique()),
+        );
+    }
+
+    /**
+     * Le haché calculé par PostgreSQL ; `null` sur un autre moteur.
+     *
+     * Une ligne par table, dans l'ordre de {@see ENTITES_STRUCTURANTES}, préfixée de son nom :
+     * une ligne qui passerait d'une table à l'autre change l'empreinte.
+     */
+    private function parPostgresql(): ?string
+    {
+        $connexion = $this->connexion();
+
+        if (!$connexion->getDatabasePlatform() instanceof PostgreSQLPlatform) {
+            return null;
+        }
+
+        $morceaux = [];
+
+        foreach (self::ENTITES_STRUCTURANTES as $entite) {
+            $table = $this->em->getClassMetadata($entite)->getTableName();
+            $morceaux[] = \sprintf(
+                "%s || chr(31) || coalesce((SELECT string_agg(t::text, chr(30) ORDER BY t.id) FROM %s t), '')",
+                $connexion->quote($table),
+                $connexion->quoteSingleIdentifier($table),
+            );
+        }
+
+        $empreinte = $connexion->fetchOne(\sprintf(
+            "SELECT encode(sha256(convert_to(%s, 'UTF8')), 'hex')",
+            implode(' || chr(29) || ', $morceaux),
+        ));
+
+        return \is_string($empreinte) ? $empreinte : null;
     }
 
     /**

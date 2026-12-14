@@ -291,3 +291,16 @@ qu'elle ne se prenne pas pour de la rigueur.
   PHP, les deux étages de cache, l'invalidation par empreinte et l'insertion locale des
   nœuds en attente sont **inchangés** : aucun ne dépendait de l'origine de l'algorithme.
   Journal : `docs/arbitrages.md`, points **Z**, **BB** et **CC**.
+- **Révision du 2026-12-14 — l'empreinte est calculée par PostgreSQL.** L'implémentation
+  avait sorti le calcul de la base pour n'en garder qu'une, en PHP, égale sur PostgreSQL et
+  SQLite (`TreeFingerprint`, `EmpreinteEntreMoteursTest`) ; le volume rendait ce choix
+  gratuit. À 12 000 lignes, il coûtait 200 à 375 ms **à chaque requête** qui consulte un
+  cache de l'arbre — le graphe, `304` compris, et `/api/session`, dont la clé du cercle en
+  dépend (238 ms sur 284). Sur PostgreSQL, l'empreinte est désormais l'expression du § 2.3
+  elle-même (`sha256` sur `t::text`, ~80 ms) ; la projection PHP reste celle de SQLite, donc
+  de la suite de tests. **Les deux moteurs ne rendent plus le même haché**, et ce n'était
+  pas une exigence : aucun cache ne leur est commun. Le risque réel — une implémentation que
+  la suite SQLite ne voit pas, et qui raterait un changement en service — est fermé par un
+  test sur PostgreSQL, joué par la CI : chaque écriture structurante change l'empreinte. Le
+  principe (une empreinte dérivée de la donnée, jamais un compteur) et le périmètre (trois
+  tables) sont **inchangés**.

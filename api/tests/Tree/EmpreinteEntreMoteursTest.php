@@ -52,8 +52,9 @@ use PHPUnit\Framework\TestCase;
  * Écrire les valeurs verbatim n'aurait rien prouvé : SQLite les aurait rendues telles
  * quelles, et on aurait comparé PostgreSQL à lui-même.
  *
- * **PostgreSQL est lu, jamais écrit.** Les seules écritures vont dans le SQLite en
- * mémoire, qui disparaît avec le test.
+ * **PostgreSQL n'est jamais écrit pour de bon.** Les recopies vont dans le SQLite en
+ * mémoire, qui disparaît avec le test ; les écritures qui prouvent que l'empreinte change
+ * ont lieu dans une transaction annulée.
  */
 #[Group('donnees-reelles')]
 final class EmpreinteEntreMoteursTest extends TestCase
@@ -147,9 +148,55 @@ final class EmpreinteEntreMoteursTest extends TestCase
             'La forme canonique doit être identique sur les deux moteurs.',
         );
 
-        self::assertSame($cotePostgres->empreinte(), $coteSqlite->empreinte());
+        // Depuis le 14/12/2026, le haché lui-même n'est plus commun : PostgreSQL le calcule
+        // (voir `TreeFingerprint`, « Où le haché est calculé »). La projection PHP reste
+        // celle de SQLite, et elle doit rester indifférente au moteur.
+        self::assertSame(hash('sha256', $coteSqlite->projectionCanonique()), $coteSqlite->empreinte());
+    }
 
-        echo \sprintf("\n  Empreinte — PostgreSQL et SQLite : %s\n", $cotePostgres->empreinte());
+    /**
+     * Sur PostgreSQL, l'empreinte vient de la base — et non de la projection PHP, que ce
+     * test ne verrait pas : on prouve que c'est bien l'autre chemin, et qu'il est stable.
+     */
+    public function testSurPostgresqlLEmpreinteEstCalculeeParLaBaseEtStable(): void
+    {
+        $premiere = (new TreeFingerprint($this->postgres))->empreinte();
+
+        self::assertMatchesRegularExpression('/^[0-9a-f]{64}$/', $premiere);
+        self::assertNotSame(hash('sha256', (new TreeFingerprint($this->postgres))->projectionCanonique()), $premiere, 'Sur PostgreSQL, le haché doit venir de la base.');
+        self::assertSame($premiere, (new TreeFingerprint($this->postgres))->empreinte(), 'Même donnée, même empreinte.');
+    }
+
+    /**
+     * **Le risque que nommait l'ADR 0005** : une implémentation que la suite SQLite ne voit
+     * pas, et qui raterait un changement en service — un cache jamais invalidé. Chaque
+     * écriture structurante doit changer l'empreinte calculée par PostgreSQL.
+     *
+     * Les écritures ont lieu dans une transaction **annulée** : rien n'est jamais
+     * enregistré, la base reste lue et jamais écrite.
+     */
+    public function testSurPostgresqlChaqueEcritureStructuranteChangeLEmpreinte(): void
+    {
+        $connexion = $this->postgres->getConnection();
+        $ecritures = [
+            'une personne' => 'UPDATE tree_person SET surname = surname || \'·\' WHERE id = (SELECT min(id) FROM tree_person)',
+            'une famille' => 'DELETE FROM tree_family WHERE id = (SELECT max(id) FROM tree_family)',
+            'une filiation' => 'DELETE FROM tree_child WHERE id = (SELECT max(id) FROM tree_child)',
+            'une génération' => 'UPDATE tree_person SET generation = coalesce(generation, 0) + 1 WHERE id = (SELECT max(id) FROM tree_person)',
+        ];
+
+        foreach ($ecritures as $quoi => $sql) {
+            $connexion->beginTransaction();
+
+            try {
+                $avant = (new TreeFingerprint($this->postgres))->empreinte();
+                $lignes = $connexion->executeStatement($sql);
+                self::assertGreaterThan(0, $lignes, \sprintf('Le jeu d’essai doit contenir %s à modifier.', $quoi));
+                self::assertNotSame($avant, (new TreeFingerprint($this->postgres))->empreinte(), \sprintf('Modifier %s doit changer l’empreinte.', $quoi));
+            } finally {
+                $connexion->rollBack();
+            }
+        }
     }
 
     /**
